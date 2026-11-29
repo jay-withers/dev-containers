@@ -7,7 +7,7 @@
 # The default BASE_IMAGE carries no digest until dotnet-app's first release;
 # CI and cd-publish always pass the parent explicitly, and Renovate pins this
 # once a release exists.
-ARG BASE_IMAGE="ghcr.io/jay-withers/dev-containers/dotnet-app:latest@sha256:247eb4a67d2ccde7a94ccc4e1836e776fd54b6ca98dc5e283766f634b6e1adae"
+ARG BASE_IMAGE="ghcr.io/jay-withers/dev-containers/dotnet-app:latest@sha256:e71f86c467fcee6cff29b6e2bc1ea08ba39cdbb88544c9b8d99677e278d90195"
 
 # The SDK is copied out of Microsoft's SDK image rather than built FROM it, as
 # python-app-builder copies uv in, so this stays dotnet-app underneath. The
