@@ -23,7 +23,7 @@ ENV PATH="/app/.venv/bin:$PATH" \
 
 # cd-publish sets this to the version being published. An ARG's value is part
 # of the cache key of every RUN after it, so a new value forces the apt layer
-# below to re-run. Without it, cd-weekly's rebuild would restore that layer
+# below to re-run. Without it, schedule-weekly's rebuild would restore that layer
 # from the GHA cache — the FROM digest and the instruction both unchanged — and
 # republish last week's packages under a new version. Local and PR builds leave
 # it empty and cache as normal.

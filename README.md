@@ -86,7 +86,7 @@ lifecycle {
 }
 ```
 
-`latest`, unlike every other reference to these images: `cd-prune` deletes all but the last ten releases and never `latest`, so a pinned version would vanish from under the next new app, and the usual case against a moving tag (a re-push deploys nothing) can't apply to an image only ever pulled at create. Set `args`, never `command`: a `command` replaces the placeholder's entrypoint.
+`latest`, unlike every other reference to these images: `schedule-prune` deletes all but the last ten releases and never `latest`, so a pinned version would vanish from under the next new app, and the usual case against a moving tag (a re-push deploys nothing) can't apply to an image only ever pulled at create. Set `args`, never `command`: a `command` replaces the placeholder's entrypoint.
 
 It answers 200 on every path, so the app's own probes (`/healthz`, `/api/health`) pass before its first release. It ignores any `args`, and in a Container Apps job it exits 0 straight away, so the same image seeds an app's jobs too.
 
@@ -132,7 +132,7 @@ This repo's own hooks (defined in [.pre-commit-config.yaml](.pre-commit-config.y
 Install the tools (`mise.toml`) and hooks, and run them, via the [Makefile](Makefile):
 
 ```sh
-make setup   # mise install, then install the pre-commit git hooks
+make install # mise install, then install the pre-commit git hooks
 make lint    # run all hooks against every file
 make test    # run the script tests (scripts/test-prune-packages.sh, stubbed gh and curl)
 ```
@@ -160,17 +160,17 @@ Each list holds **only what that image adds**: every image is smoke-tested by th
 | `ci-container-build` | PRs that change `images/**`               | Builds the root images (python-app, dotnet-app, node-app, placeholder), then each leaf FROM its parent (python-app-builder, dotnet-app-builder, node-app-builder), for `linux/amd64` and `linux/arm64` on native runners, smoke-testing each image on each architecture in the job that builds it |
 | `ci-codeql`          | PRs, merges to `main`, Mondays 03:17 UTC  | CodeQL code scanning of the workflows; findings go to Security → Code scanning and never fail the job |
 | `cd-tag`             | Every merge to `main`                     | Bumps the semver tag and cuts a GitHub release via the shared template, then calls `cd-publish`      |
-| `cd-publish`         | Called by `cd-tag`/`cd-weekly`, or manual | Checks out the tag, builds each image per architecture on a native runner, and merges the digests into one multi-arch manifest per image, published as that version and then — once the registry confirms it lists both architectures — as `latest` |
-| `cd-weekly`          | Mondays 06:00 UTC, or run manually        | Bumps the patch version from the latest release and publishes it (new tag + `latest`) for OS patches |
-| `cd-patch-check`     | Daily 05:00 UTC except Monday, or manual  | Scans `python-app:latest`, `dotnet-app:latest` and `node-app:latest` for fixable HIGH/CRITICAL OS findings (what each app's Trivy gate fails on) and dispatches `cd-weekly` early when it finds one |
+| `cd-publish`         | Called by `cd-tag`/`schedule-weekly`, or manual | Checks out the tag, builds each image per architecture on a native runner, and merges the digests into one multi-arch manifest per image, published as that version and then — once the registry confirms it lists both architectures — as `latest` |
+| `schedule-weekly`          | Mondays 06:00 UTC, or run manually        | Bumps the patch version from the latest release and publishes it (new tag + `latest`) for OS patches |
+| `schedule-patch-check`     | Daily 05:00 UTC except Monday, or manual  | Scans `python-app:latest`, `dotnet-app:latest` and `node-app:latest` for fixable HIGH/CRITICAL OS findings (what each app's Trivy gate fails on) and dispatches `schedule-weekly` early when it finds one |
 | `cd-scan`            | Last stage of `cd-publish`, or manual     | Scans the images just published for known vulnerabilities and reports the findings (see below)       |
-| `cd-prune`           | Mondays 08:00 UTC, or run manually        | Prunes old image versions and spent CI PR tags from GHCR (see below)                                 |
+| `schedule-prune`           | Mondays 08:00 UTC, or run manually        | Prunes old image versions and spent CI PR tags from GHCR (see below)                                 |
 
 ## Vulnerability scanning
 
 `cd-scan` runs [Trivy](https://trivy.dev/) via [scripts/scan-images.sh](scripts/scan-images.sh) as the **last stage of `cd-publish`**, against the version that was just published. It scans the multi-arch manifest for both `linux/amd64` and `linux/arm64`, reading each platform's layers straight out of the registry, so both architectures are covered from one runner with nothing emulated and nothing executed.
 
-Scanning at publish time rather than on a timer means every report describes an exact, immutable version tag rather than whatever `latest` pointed at when a schedule fired, and every release is covered — including a mid-week Renovate tool bump, which a weekly scan would not report until the following Monday. Because `cd-weekly` publishes a rebuild every Monday, a report still arrives at least weekly in a week with no merges. `cd-scan` is also callable on its own via `workflow_dispatch` with a `tag` input, to scan any published tag without republishing anything.
+Scanning at publish time rather than on a timer means every report describes an exact, immutable version tag rather than whatever `latest` pointed at when a schedule fired, and every release is covered — including a mid-week Renovate tool bump, which a weekly scan would not report until the following Monday. Because `schedule-weekly` publishes a rebuild every Monday, a report still arrives at least weekly in a week with no merges. `cd-scan` is also callable on its own via `workflow_dispatch` with a `tag` input, to scan any published tag without republishing anything.
 
 It is the final job in the publish run and gates nothing: every image is tagged and pullable before it starts, so a red `scan` job means the report failed, never that the release did.
 
@@ -211,7 +211,7 @@ Debian records every kernel CVE against `linux-libc-dev`, which on these bases a
 
 Fixable findings in these images come from three places, each with a different fix:
 
-- **OS packages.** `python-app`, `dotnet-app` and `node-app` run `apt-get upgrade` (and `placeholder` `apk upgrade`), so these are patched to whatever Debian, Ubuntu (or Alpine) currently ships as of the build — the weekly rebuild, and `cd-patch-check`'s early one, keep that current. A finding surviving here means the distribution has published no fix, or the fix needs a package added or removed, which `upgrade` won't do.
+- **OS packages.** `python-app`, `dotnet-app` and `node-app` run `apt-get upgrade` (and `placeholder` `apk upgrade`), so these are patched to whatever Debian, Ubuntu (or Alpine) currently ships as of the build — the weekly rebuild, and `schedule-patch-check`'s early one, keep that current. A finding surviving here means the distribution has published no fix, or the fix needs a package added or removed, which `upgrade` won't do.
 - **libraries vendored inside a binary** — the Go standard library compiled into `placeholder`'s server, or what is compiled into uv. A newer upstream release (Go for the placeholder build stage, uv for the builder) is what clears these, and Renovate raises those PRs. They are counted separately from the headline rather than presented as a to-do list.
 - **kernel headers**, as above — nothing to fix.
 
@@ -232,7 +232,7 @@ Trivy itself is intentionally installed at `latest` rather than pinned: no Renov
 
 ## Registry retention
 
-Because `cd-weekly` mints a new patch version every Monday, each package would otherwise gain a version a week indefinitely. `cd-prune` runs two hours after that publish and prunes the backlog by calling [scripts/prune-packages.sh](scripts/prune-packages.sh), which keeps:
+Because `schedule-weekly` mints a new patch version every Monday, each package would otherwise gain a version a week indefinitely. `schedule-prune` runs two hours after that publish and prunes the backlog by calling [scripts/prune-packages.sh](scripts/prune-packages.sh), which keeps:
 
 - the **10 most recent release versions** (tags matching `vMAJOR.MINOR.PATCH`) of every image, ordered by semver
 - the throwaway **`pr-<run_id>-<arch>` tags** that `ci-container-build` pushes, until they are **7 days old**. They are only needed for the minutes between one CI run's root and leaf jobs, but the age floor means a prune landing mid-run can't pull the root image out from under a leaf job still building `FROM` it

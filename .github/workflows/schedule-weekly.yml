@@ -1,4 +1,4 @@
-name: cd-weekly
+name: schedule-weekly
 
 # Weekly rebuild of the latest release so images pick up upstream base OS
 # security patches. Unlike an in-place refresh, this mints a *new* patch
@@ -10,6 +10,9 @@ on:
     - cron: "0 6 * * 1"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   # Bump the patch version from the latest release and create a matching git
   # tag + GitHub release. The weekly job runs on the already-tagged HEAD (no
@@ -17,6 +20,7 @@ jobs:
   # release template, which only tags when there are new commits.
   tag:
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
       contents: write
     outputs:

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prunes old image versions from the GitHub Container Registry, so the packages
-# this repo publishes don't grow without bound: cd-weekly mints a new patch
+# this repo publishes don't grow without bound: schedule-weekly mints a new patch
 # version every Monday, so each package would otherwise gain a version a week
 # forever.
 #

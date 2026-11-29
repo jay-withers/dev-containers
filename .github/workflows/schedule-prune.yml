@@ -1,10 +1,10 @@
-name: cd-prune
+name: schedule-prune
 
-# Prunes old versions of the published images from GHCR. cd-weekly mints a new
+# Prunes old versions of the published images from GHCR. schedule-weekly mints a new
 # patch version every Monday, so without this each package gains a version a
 # week indefinitely.
 #
-# Runs after the weekly rebuild has published (cd-weekly is 06:00 Monday), so
+# Runs after the weekly rebuild has published (schedule-weekly is 06:00 Monday), so
 # the version it just created is always among the ones kept. Safe to re-run, and
 # `dry_run` reports what would go without deleting anything.
 on:
@@ -36,6 +36,7 @@ permissions:
 jobs:
   prune:
     runs-on: ubuntu-24.04
+    timeout-minutes: 120 # a prune has taken 25 minutes
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

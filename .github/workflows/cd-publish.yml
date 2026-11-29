@@ -44,6 +44,7 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -98,6 +99,7 @@ jobs:
   roots-merge:
     needs: roots
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     strategy:
       matrix:
         image: [python-app, dotnet-app, node-app, placeholder]
@@ -162,6 +164,7 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -209,6 +212,7 @@ jobs:
   leaves-merge:
     needs: leaves
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     strategy:
       matrix:
         image: [python-app-builder, dotnet-app-builder, node-app-builder]
