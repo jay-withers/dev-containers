@@ -3,12 +3,12 @@ name: cd-scan
 # Scans published images for known vulnerabilities and reports what it finds —
 # it never fails on a finding. A CVE disclosure is not something this repo can
 # fix by failing a build: the fix is a package upgrade or a base refresh, which
-# is what cd-weekly already does. So this reports, and leaves the decision to a
+# is what schedule-weekly already does. So this reports, and leaves the decision to a
 # human.
 #
 # Runs as the last stage of cd-publish, against the version that was just
 # published, so every report describes an exact, immutable tag rather than
-# whatever `latest` happened to point at when a timer fired. Because cd-weekly
+# whatever `latest` happened to point at when a timer fired. Because schedule-weekly
 # publishes a rebuild every Monday, that also guarantees a report at least
 # weekly even in a week with no merges.
 #
@@ -52,6 +52,7 @@ permissions:
 jobs:
   scan:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

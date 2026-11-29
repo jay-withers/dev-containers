@@ -1,13 +1,13 @@
-name: cd-patch-check
+name: schedule-patch-check
 
 # Daily check for a security fix waiting in Debian or Ubuntu that a runtime
 # image (python-app, dotnet-app, node-app) has not picked up yet. When there is one, it
-# dispatches cd-weekly early instead of leaving it until Monday.
+# dispatches schedule-weekly early instead of leaving it until Monday.
 #
 # Why: every app on the shared Container Apps environment builds FROM
 # python-app, dotnet-app or node-app, and each app's container-build check fails on a
 # HIGH or CRITICAL finding with a fix available. On 2026-11-05, apt 2.6.2
-# landed mid-week, and market-agent's next PR could not merge until cd-weekly
+# landed mid-week, and market-agent's next PR could not merge until schedule-weekly
 # was run by hand. So this checks the same thing that gate checks: OS
 # packages, HIGH and CRITICAL, fixed upstream. Those are exactly what a
 # rebuild clears, because each image runs `apt-get upgrade`. The builder
@@ -17,10 +17,10 @@ name: cd-patch-check
 #
 # Not a second report: cd-scan still writes the weekly report and owns the
 # issue. A quiet day here does nothing and sends nothing. A dispatch shows up
-# as a cd-weekly run, and that run's publish files cd-scan's report as usual.
+# as a schedule-weekly run, and that run's publish files cd-scan's report as usual.
 on:
   schedule:
-    # 05:00 UTC, every day except Monday, when cd-weekly rebuilds at 06:00
+    # 05:00 UTC, every day except Monday, when schedule-weekly rebuilds at 06:00
     # anyway.
     - cron: "0 5 * * 0,2-6"
   workflow_dispatch:
@@ -31,12 +31,13 @@ permissions:
   actions: write
 
 concurrency:
-  group: cd-patch-check
+  group: schedule-patch-check
   cancel-in-progress: false
 
 jobs:
   check:
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       # Unpinned for the same reason as in cd-scan: a scanner is only as good
       # as its newest detection logic.
@@ -97,19 +98,19 @@ jobs:
       # day old, the rebuild has already happened and did not clear the
       # finding (the fix is not in the distribution's archive yet, or
       # Trivy has it wrong). Rebuilding again tomorrow would not help either,
-      # and every release opens a Renovate PR in five apps. A cd-weekly
+      # and every release opens a Renovate PR in five apps. A schedule-weekly
       # already queued or running is left to finish.
-      - name: Dispatch cd-weekly
+      - name: Dispatch schedule-weekly
         if: steps.scan.outputs.found != '0'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           FOUND: ${{ steps.scan.outputs.found }}
         run: |
-          active="$(gh run list --workflow cd-weekly.yml --limit 5 --json status \
+          active="$(gh run list --workflow schedule-weekly.yml --limit 5 --json status \
             --jq '[.[] | select(.status != "completed")] | length')"
           if (( active > 0 )); then
-            echo "cd-weekly is already running; leaving it to finish." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "schedule-weekly is already running; leaving it to finish." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
@@ -121,5 +122,5 @@ jobs:
             exit 0
           fi
 
-          gh workflow run cd-weekly.yml
-          echo "${FOUND} fixable HIGH/CRITICAL OS finding(s) in the runtime images: dispatched cd-weekly." | tee -a "$GITHUB_STEP_SUMMARY"
+          gh workflow run schedule-weekly.yml
+          echo "${FOUND} fixable HIGH/CRITICAL OS finding(s) in the runtime images: dispatched schedule-weekly." | tee -a "$GITHUB_STEP_SUMMARY"

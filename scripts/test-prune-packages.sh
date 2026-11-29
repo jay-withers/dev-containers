@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests scripts/prune-packages.sh end to end against stub `gh` and `curl`, so
 # no network or credentials are needed. Covers how deletes are retried
-# (cd-prune failed on 2026-11-16 with two versions left behind and no reason
+# (schedule-prune failed on 2026-11-16 with two versions left behind and no reason
 # given):
 #   - a delete that fails once (HTTP 502) is retried and succeeds
 #   - a delete that answers HTTP 404 is already gone, not a failure

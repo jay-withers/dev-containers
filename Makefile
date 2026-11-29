@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help setup lint test build build-python-app build-python-app-builder build-dotnet-app build-dotnet-app-builder build-node-app build-node-app-builder build-placeholder smoke-test prune-packages scan-images
+.PHONY: help install lint test build build-python-app build-python-app-builder build-dotnet-app build-dotnet-app-builder build-node-app build-node-app-builder build-placeholder smoke-test prune-packages scan-images
 
 KEEP ?= 10
 PR_MAX_AGE_DAYS ?= 7
@@ -16,7 +16,7 @@ help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 
-setup: ## Install mise tools and the pre-commit git hooks
+install: ## Install mise tools and the pre-commit git hooks
 	mise install
 	pre-commit install
 

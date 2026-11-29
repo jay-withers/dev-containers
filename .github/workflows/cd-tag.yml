@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   # Bump the semver tag from the conventional commits since the last release
   # (and create a matching GitHub release) via the shared release template.
