@@ -7,7 +7,7 @@
 # The default BASE_IMAGE carries no digest until node-app's first release; CI
 # and cd-publish always pass the parent explicitly, and Renovate pins this
 # once a release exists.
-ARG BASE_IMAGE="ghcr.io/jay-withers/dev-containers/node-app:latest@sha256:72f742729bbd21a55b1b476e49031dd3f3ae29d83b8374c24d8bdfaa691f5ada"
+ARG BASE_IMAGE="ghcr.io/jay-withers/dev-containers/node-app:latest@sha256:aad3d1f67ae92ed1498b964c317e489eafc1d9bc638f86ff5c7d0fc201d19703"
 
 # npm is copied out of the official image at node-app's tag rather than
 # installed, as dotnet-app-builder copies the SDK in: it is the npm that Node
