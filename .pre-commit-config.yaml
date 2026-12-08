@@ -71,7 +71,9 @@ repos:
   - repo: https://github.com/hadolint/hadolint
     rev: 2eece55955ced00200be9729e9728cb7dacca505 # frozen: v2.15.1
     hooks:
-      - id: hadolint-docker
+      # The hadolint binary comes from mise.toml, so linting needs no Docker
+      # daemon (and works inside Claude Code's Bash sandbox).
+      - id: hadolint
 
   - repo: https://github.com/alessandrojcm/commitlint-pre-commit-hook
     rev: 1f1ac45c93d1c2ce36b71330252c489a5f4f2724 # frozen: v9.27.0

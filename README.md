@@ -125,7 +125,7 @@ This repo's own hooks (defined in [.pre-commit-config.yaml](.pre-commit-config.y
 | `gitleaks`             | Secret scanning                                                                               |
 | `actionlint`           | GitHub Actions workflow linting                                                               |
 | `check-renovate`       | Renovate config validity                                                                      |
-| `hadolint-docker`      | Dockerfile linting (through Docker, so nothing to install)                                    |
+| `hadolint`             | Dockerfile linting (the binary pinned in `mise.toml`, so no Docker daemon needed)             |
 | `commitlint`           | Conventional commit message format (commit-msg stage)                                         |
 | Standard hooks         | Trailing whitespace, EOF newline, YAML/JSON validity and JSON formatting, merge conflicts, large files, line endings, submodules, and `no-commit-to-branch` (no direct commits to `main`) |
 
