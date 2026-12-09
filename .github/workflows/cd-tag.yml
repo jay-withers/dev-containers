@@ -8,22 +8,15 @@ permissions:
   contents: read
 
 jobs:
-  # Bump the semver tag from the conventional commits since the last release
-  # (and create a matching GitHub release) via the shared release template.
   tag:
     permissions:
       contents: write
     uses: jay-withers/workflows/.github/workflows/release.yml@724fd624a4482148fc6273ca51ae41b7ae107b4c # v1.42.4
 
-  # Publish runs as a reusable workflow so the same job can be re-triggered
-  # manually (workflow_dispatch) against an existing tag if a build fails,
-  # without minting a new version.
   publish:
     needs: tag
     if: needs.tag.outputs.tag != ''
-    # issues: write is for the scan report cd-publish posts at the end. A
-    # nested reusable workflow can only ever narrow what its caller grants, so
-    # the permission has to be handed down from here.
+    # A nested reusable workflow can only narrow what its caller grants, so cd-scan's issues: write starts here.
     permissions:
       contents: read
       packages: write

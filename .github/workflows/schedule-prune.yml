@@ -1,15 +1,8 @@
 name: schedule-prune
 
-# Prunes old versions of the published images from GHCR. schedule-weekly mints a new
-# patch version every Monday, so without this each package gains a version a
-# week indefinitely.
-#
-# Runs after the weekly rebuild has published (schedule-weekly is 06:00 Monday), so
-# the version it just created is always among the ones kept. Safe to re-run, and
-# `dry_run` reports what would go without deleting anything.
+# After the weekly rebuild, so the version it just created is always kept.
 on:
   schedule:
-    # 08:00 UTC every Monday
     - cron: "0 8 * * 1"
   workflow_dispatch:
     inputs:
@@ -43,9 +36,7 @@ jobs:
 
       - name: Prune old package versions
         env:
-          # GITHUB_TOKEN can delete versions of packages scoped to this repo. If
-          # a package ever ends up owned outside that scope, add a PACKAGES_TOKEN
-          # secret (a PAT with delete:packages) and it is used instead.
+          # A PACKAGES_TOKEN is needed only for a package owned outside this repo's scope.
           GH_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
           KEEP: ${{ inputs.keep || '10' }}
           PR_MAX_AGE_DAYS: ${{ inputs.pr_max_age_days || '7' }}

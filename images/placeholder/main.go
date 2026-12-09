@@ -1,15 +1,5 @@
-// The placeholder app: answers 200 on every path, on $PORT.
-//
-// An app's Terraform creates its container app with this image before the
-// app's first release exists, so the first apply succeeds and the app's own
-// pipeline deploys the real image over it. Every path answers 200 because the
-// app's probes point at the app's own health path (/healthz, /api/health),
-// which this server cannot know.
-//
-// Arguments are ignored: apps pass `args` (a subcommand such as `serve`) that
-// Terraform doesn't ignore, so they reach this image too. In a Container Apps
-// job, which sets CONTAINER_APP_JOB_NAME, it exits 0 at once rather than
-// serving until the job's replica timeout.
+// The placeholder app answers 200 on every path, since it can't know the app's health path.
+// Arguments are ignored, and in a Container Apps job it exits 0 at once.
 package main
 
 import (

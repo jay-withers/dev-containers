@@ -1,102 +1,14 @@
 #!/usr/bin/env bash
-# Scans the container images this repo publishes for known vulnerabilities with
-# Trivy and prints a markdown report on stdout (progress goes to stderr, so the
-# report can be redirected to a file on its own).
+# Scans the published images with Trivy and prints a markdown report on stdout.
 #
-# Report-only by design. A vulnerability never fails this script - the exit code
-# reflects whether the *scans ran*, not what they found - so a CVE disclosure
-# can't block a publish or hold up a Renovate auto-merge. A scan that fails to
-# run does exit non-zero, because that means the report is incomplete and the
-# reader would otherwise read silence as "nothing found".
+# Report-only: a CVE never fails this script, so a disclosure can't block a publish or a
+# Renovate auto-merge. A scan that fails to run does, or silence would read as "nothing found".
+# linux-libc-dev is held out of the headline: a container ships no kernel, so its ~370 header
+# CVEs are unreachable and would bury the real findings.
 #
-# What it scans: the published multi-arch image for each directory in images/,
-# at TAG, for each platform in PLATFORMS. Trivy reads the per-platform manifest
-# straight out of the registry, so both architectures are scanned from one
-# runner with no emulation - nothing here executes the image.
-#
-# The report is organised by *what would fix the finding*, because that is the
-# only thing the reader can act on:
-#
-#   Fixable by a rebuild - findings in apt packages. The runtime images run
-#   apt-get upgrade, so the next publish clears them. This is the headline: it
-#   is the bucket that can reach zero, and the one a human decides about.
-#
-#   Vendored in a pinned tool - findings in Go modules compiled into a
-#   downloaded release binary, or in the Python and npm trees those tools ship
-#   alongside themselves. Nothing in this repo patches those: the binary has to
-#   be rebuilt by its author. Bumping the pinned URL helps only when the tool
-#   has actually published a newer release, which Renovate already raises a PR
-#   for. Counted and attributed per tool, deliberately out of the headline -
-#   the useful signal there is *which tool* is carrying the risk, not a number
-#   to drive to zero.
-#
-# Findings are attributed to the artifact that owns them rather than left as a
-# bare package name: a "stdlib" finding is unactionable until you know it came
-# from k9s. Trivy supplies this - the Result target is the binary path for a Go
-# binary, and PkgPath locates the file for a Python or npm package - so the
-# owner is derived, not maintained in a table here, and a new image or tool
-# needs no change to this script.
-#
-# Detail tables are global, not per-image. python-app-builder is built FROM
-# python-app, so a per-image table repeats python-app's findings in the builder
-# and a per-image total counts them twice; an *Images* column says the same thing
-# once. Findings are deduplicated on (CVE, package, owner) - the same CVE in two
-# different binaries is two things to fix, so the owner is part of the identity,
-# but the same finding on both architectures is one finding seen twice.
-#
-# Each report ends with a machine-readable scan-state marker in an HTML comment,
-# which GitHub does not render. Handed back as PREVIOUS_REPORT on the next run,
-# it is what lets the report say what changed rather than restating the same
-# totals every week - a weekly notification that reads identically whether or
-# not anything moved is a notification nobody opens. The state travels inside
-# the report itself, so no separate store has to be kept in step with it.
-#
-# Kernel headers are reported separately, not in the headline. Ubuntu's
-# linux-libc-dev package carries the CVE record of every kernel fix, which on
-# the current base is ~370 HIGH/CRITICAL findings - and every one is a header
-# file. A container ships no kernel, so none of them is reachable; left in the
-# headline they bury the handful of findings that are real. They are counted and
-# called out, never silently dropped. IGNORE_PKGS holds the list.
-#
-# Requires: jq, plus either trivy on PATH or docker (the script falls back to
-# running trivy from a container). The images are public, so no registry
-# credentials are needed; for a private package, either log in with docker (the
-# fallback mounts ~/.docker read-only) or use a trivy on PATH.
-#
-# Usage:
-#   ./scripts/scan-images.sh                 # report to stdout
-#   ./scripts/scan-images.sh > report.md     # report to a file, progress to the terminal
-#
-# Env overrides:
-#   REPO         owner/name (default: current repo via gh)
-#   TAG          image tag to scan (default: latest)
-#   PLATFORMS    space- or comma-separated platforms (default: linux/amd64 linux/arm64)
-#   IMAGES       space-separated image names (default: every directory in images/)
-#   IGNORE_PKGS  packages held out of the headline counts and reported
-#                separately (default: linux-libc-dev)
-#   MAX_ROWS     most detail rows to table in each section; the remainder is
-#                reported as a count rather than dropped silently. The default
-#                is set above the count these images actually carry, so a normal
-#                run tables everything; it exists to stop a pathological result
-#                set from producing an unreadable report (default: 200)
-#   PREVIOUS_REPORT
-#                path to the previous run's report. If it carries a scan-state
-#                marker, the report gains a "changes since" section naming what
-#                appeared and what cleared. Missing or unreadable is not an
-#                error - the section is simply omitted.
-#   DIGEST_FILE  path to write a short digest of the report to, in addition to
-#                the full report on stdout. This is what a notification should
-#                carry: the headline, what changed, and the per-image summary,
-#                with the detail left in the full report. A mail client will
-#                not collapse the full report's <details> blocks, so sending
-#                that as a notification means posting every CVE table into an
-#                inbox once a week.
-#   META_FILE    path to write shell-sourceable KEY=value results to, for a
-#                caller that has to decide something from them - notably
-#                CHANGED (true/false/unknown), so a run that found nothing new
-#                need not notify anybody.
-#   TRIVY_IMAGE  image used when trivy is not on PATH
-#                (default: ghcr.io/aquasecurity/trivy:latest)
+# Env: REPO, TAG (latest), PLATFORMS, IMAGES (all of images/), IGNORE_PKGS, MAX_ROWS,
+# PREVIOUS_REPORT (for "changes since"), DIGEST_FILE (the short version a notification carries),
+# META_FILE (KEY=value results such as CHANGED), TRIVY_IMAGE.
 
 set -euo pipefail
 
@@ -110,8 +22,6 @@ REGISTRY_HOST="ghcr.io"
 
 command -v jq >/dev/null 2>&1 || { echo "jq is required" >&2; exit 1; }
 
-# Prefer a trivy on PATH (that is what CI installs); otherwise run it from a
-# container, so a local run needs nothing but docker.
 TRIVY_BIN="$(command -v trivy 2>/dev/null || true)"
 if [[ -z "${TRIVY_BIN}" ]]; then
   command -v docker >/dev/null 2>&1 || {
@@ -133,8 +43,6 @@ if [[ -z "${REPO:-}" ]]; then
   REPO="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"
 fi
 
-# Default to every image in the repo, so adding images/<name>/Dockerfile needs
-# no change here.
 if [[ -z "${IMAGES:-}" ]]; then
   IMAGES=""
   for dir in images/*/; do
@@ -149,23 +57,17 @@ if [[ -z "${IMAGES}" ]]; then
   exit 1
 fi
 
-# Accept either separator, then work with a plain space-separated list.
 PLATFORMS="$(echo "${PLATFORMS}" | tr ',' ' ' | xargs)"
 if [[ -z "${PLATFORMS}" ]]; then
   echo "error: PLATFORMS is empty" >&2
   exit 1
 fi
 
-# Registry paths are lowercase; the repo owner may not be.
 REPO_PATH="$(echo "${REPO}" | tr '[:upper:]' '[:lower:]')"
 
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "${WORK_DIR}"' EXIT
 
-# run_trivy <args...>
-#
-# Writes trivy's stdout through untouched, so callers can capture the JSON
-# report, whether trivy runs from PATH or from a container.
 run_trivy() {
   if [[ -n "${TRIVY_BIN}" ]]; then
     "${TRIVY_BIN}" "$@"
@@ -173,8 +75,7 @@ run_trivy() {
   fi
 
   local docker_args=(--rm -v "${TRIVY_CACHE_VOLUME}:/root/.cache")
-  # Carry the host's registry credentials in, so a private package works the
-  # same way it would with a trivy on PATH.
+  # Carry the host's registry credentials in, so a private package works.
   [[ -d "${HOME}/.docker" ]] && docker_args+=(-v "${HOME}/.docker:/root/.docker:ro")
 
   docker run "${docker_args[@]}" "${TRIVY_IMAGE}" "$@"
@@ -184,13 +85,9 @@ TRIVY_VERSION="$(run_trivy --version 2>/dev/null | head -1 | awk '{print $2}')"
 TRIVY_VERSION="${TRIVY_VERSION:-unknown}"
 SCANNED_AT="$(date -u '+%Y-%m-%d %H:%M UTC')"
 
-# jq needs the ignore list as an array.
 IGNORE_JSON="$(printf '%s' "${IGNORE_PKGS}" | jq -Rc 'split(" ") | map(select(. != ""))')"
 
-# Shared jq vocabulary. `dedupe` collapses a finding seen on several platforms
-# or in several images into one row that records where it was seen; the owner is
-# part of the key because the same CVE in two different binaries needs two
-# different upstream fixes.
+# The owner is part of a finding's identity: the same CVE in two binaries needs two upstream fixes.
 # shellcheck disable=SC2016  # $ignore is a jq variable, not a shell one
 JQ_DEFS='
   def dedupe:
@@ -215,8 +112,6 @@ echo "Trivy:     ${TRIVY_VERSION}" >&2
 SUMMARY_ROWS=""
 SCAN_FAILURES=""
 
-# Every finding from every image and platform lands here, so the detail tables
-# can be built once across the whole set rather than repeated per image.
 ALL_FINDINGS="${WORK_DIR}/all.jsonl"
 : >"${ALL_FINDINGS}"
 
@@ -244,17 +139,8 @@ for image in ${IMAGES}; do
       continue
     fi
 
-    # Flatten to the fields the report needs, tagged with the image and
-    # platform it came from, and attributed to the artifact that owns it:
-    #
-    #   os-pkgs        the distro itself - one owner for the whole apt set
-    #   python / npm   the tree the package sits in, found via PkgPath: the
-    #                  venv root for Python, the installed module for npm
-    #   go binary      PkgPath is null for these, but the Result target is the
-    #                  path of the binary the module was compiled into
-    #
-    # All three are read out of Trivy's own output, so this needs no per-tool
-    # mapping and keeps working as images and tools are added.
+    # Attributed to the owning artifact from Trivy's own output (PkgPath, or the binary for Go),
+    # so no per-tool mapping is kept here.
     jq -c --arg platform "${platform}" --arg image "${image}" '
       [ .Results[]?
         | select(.Vulnerabilities)
@@ -296,9 +182,7 @@ for image in ${IMAGES}; do
   merged="${WORK_DIR}/${image}-merged.json"
   jq -s 'add // []' "${combined}" >"${merged}"
 
-  # Per-image counts, deduplicated within the image so the two architectures do
-  # not double every number. These stay per-image because "which image is worst"
-  # is a real question; the detail tables below are global.
+  # Deduplicated within the image so the two architectures don't double every number.
   counts="$(jq -r --argjson ignore "${IGNORE_JSON}" "${JQ_DEFS}"'
     dedupe
     | [ (kept | map(select(.kind == "os")       | serious | fixable | .id) | unique | length),
@@ -315,9 +199,6 @@ for image in ${IMAGES}; do
   SUMMARY_ROWS="${SUMMARY_ROWS}| \`${image}\` | ${os_fix} | ${vendored_fix} | ${unfixed} | ${medium} | ${low} | ${held} |"$'\n'
 done
 
-# ---------------------------------------------------------------------------
-# Global aggregation: one deduplicated view across every image and platform.
-# ---------------------------------------------------------------------------
 ALL_MERGED="${WORK_DIR}/all-merged.json"
 jq -s 'add // []' "${ALL_FINDINGS}" >"${ALL_MERGED}"
 
@@ -331,11 +212,7 @@ read -r OS_TOTAL VENDORED_TOTAL VENDORED_OWNERS <<<"$(
   ' "${ALL_MERGED}"
 )"
 
-# The rebuild bucket: apt packages with a published fix. This is the section a
-# reader can act on, so it leads.
-# One row per CVE, not per package: a single gnupg advisory is recorded against
-# every binary package the source produces, and ten rows saying "apt upgrade"
-# read no differently from one.
+# One row per CVE, not per package: a gnupg advisory is recorded against every binary package.
 OS_ROWS="$(jq -r --argjson ignore "${IGNORE_JSON}" --argjson max "${MAX_ROWS}" "${JQ_DEFS}"'
   dedupe | kept | map(select(.kind == "os") | serious | fixable)
   | group_by([.id, .installed, .fixed])
@@ -347,9 +224,6 @@ OS_ROWS="$(jq -r --argjson ignore "${IGNORE_JSON}" --argjson max "${MAX_ROWS}" "
     + "| `\(.installed)` | `\(.fixed)` | \(.images) | \(.platforms) |"
 ' "${ALL_MERGED}")"
 
-# The upstream bucket, grouped by the artifact that carries it. One row per
-# tool, with the findings themselves folded into a collapsed block - the count
-# and the name are the signal, the CVE list is reference.
 VENDORED_SUMMARY="$(jq -r --argjson ignore "${IGNORE_JSON}" "${JQ_DEFS}"'
   dedupe | kept | map(select(.kind == "vendored") | serious | fixable)
   | group_by(.owner)
@@ -374,7 +248,6 @@ VENDORED_DETAIL="$(jq -r --argjson ignore "${IGNORE_JSON}" --argjson max "${MAX_
       "\n</details>\n" )
 ' "${ALL_MERGED}")"
 
-# The scan-state marker: every fixable HIGH/CRITICAL finding as bucket|CVE|owner.
 # CVE and owner together, because the same CVE arriving in a second tool is news.
 STATE_NOW="$(jq -c --argjson ignore "${IGNORE_JSON}" "${JQ_DEFS}"'
   dedupe | kept | map(serious | fixable | (.kind + "|" + .id + "|" + .owner)) | unique
@@ -385,22 +258,15 @@ DELTA_DIGEST=""
 STATE_PREV=""
 NEW_COUNT=0
 CLEARED_COUNT=0
-# unknown means "no baseline to compare against", which is not the same as
-# "nothing changed" - a caller deciding whether to notify has to tell them
-# apart, or the very first run would go out silently.
+# unknown is not "nothing changed": the first run must not go out silently.
 CHANGED="unknown"
-# Whether anything a rebuild acts on moved: apt findings appearing or clearing.
-# Vendored findings change with every upstream release and every Trivy DB
-# refresh - the same CVE in the same eight k8s binaries was reported cleared
-# and then new again eight hours apart, with neither release touching them -
-# and nothing in this repo can fix them, so they update the report but do not
-# send an email.
+# Only apt findings notify: vendored ones churn with every upstream release and Trivy DB refresh,
+# and nothing here fixes them.
 NOTIFY="unknown"
 
 if [[ -n "${PREVIOUS_REPORT:-}" && -r "${PREVIOUS_REPORT}" ]]; then
   STATE_PREV="$(sed -n 's/^<!-- scan-state:\(.*\) -->$/\1/p' "${PREVIOUS_REPORT}" | tail -1)"
-  # A previous report that predates this marker, or one truncated before it,
-  # leaves this empty - which means no comparison, not a broken report.
+  # A previous report without the marker means no comparison, not a broken report.
   if [[ -n "${STATE_PREV}" ]] && jq -e 'type == "array"' >/dev/null 2>&1 <<<"${STATE_PREV}"; then
     read -r NEW_COUNT CLEARED_COUNT <<<"$(
       jq -r --argjson now "${STATE_NOW}" '[(($now - .) | length), ((. - $now) | length)] | @tsv' <<<"${STATE_PREV}"
@@ -413,8 +279,7 @@ if [[ -n "${PREVIOUS_REPORT:-}" && -r "${PREVIOUS_REPORT}" ]]; then
     )"
     NOTIFY=$( ((OS_MOVED > 0)) && echo true || echo false )
 
-    # $limit rows in the full report, a shorter list in the digest: the digest
-    # is read in an inbox, where a hundred-line list is the same as no list.
+    # The digest is read in an inbox, where a hundred-line list is the same as no list.
     delta_md() {
       jq -r --argjson now "${STATE_NOW}" --argjson limit "$1" '
         . as $prev
@@ -445,9 +310,6 @@ if ((OS_TOTAL > MAX_ROWS)); then
   echo "note: tabled ${MAX_ROWS} of ${OS_TOTAL} rebuild-fixable findings" >&2
 fi
 
-# ---------------------------------------------------------------------------
-# The digest and the machine-readable results, for a caller that notifies.
-# ---------------------------------------------------------------------------
 HEADLINE="**${OS_TOTAL} HIGH/CRITICAL CVE(s) in apt packages clear on the next rebuild.**"
 
 if [[ -n "${DIGEST_FILE:-}" ]]; then
@@ -492,9 +354,6 @@ if [[ -n "${META_FILE:-}" ]]; then
   echo "meta: ${META_FILE}" >&2
 fi
 
-# ---------------------------------------------------------------------------
-# The report itself, on stdout.
-# ---------------------------------------------------------------------------
 cat <<REPORT
 ## Container image vulnerability report
 

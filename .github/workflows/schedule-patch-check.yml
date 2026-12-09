@@ -1,27 +1,10 @@
 name: schedule-patch-check
 
-# Daily check for a security fix waiting in Debian or Ubuntu that a runtime
-# image (python-app, dotnet-app, node-app) has not picked up yet. When there is one, it
-# dispatches schedule-weekly early instead of leaving it until Monday.
-#
-# Why: every app on the shared Container Apps environment builds FROM
-# python-app, dotnet-app or node-app, and each app's container-build check fails on a
-# HIGH or CRITICAL finding with a fix available. On 2026-11-05, apt 2.6.2
-# landed mid-week, and market-agent's next PR could not merge until schedule-weekly
-# was run by hand. So this checks the same thing that gate checks: OS
-# packages, HIGH and CRITICAL, fixed upstream. Those are exactly what a
-# rebuild clears, because each image runs `apt-get upgrade`. The builder
-# images are not checked: nothing from them ships, so no app's gate scans
-# them. Vendored findings are left to cd-scan's report, since a rebuild does
-# not touch them.
-#
-# Not a second report: cd-scan still writes the weekly report and owns the
-# issue. A quiet day here does nothing and sends nothing. A dispatch shows up
-# as a schedule-weekly run, and that run's publish files cd-scan's report as usual.
+# Dispatches schedule-weekly early when a runtime image has a fixable HIGH/CRITICAL OS finding,
+# since every app's container-build gate fails on one. Builder images ship nothing, so aren't checked.
 on:
   schedule:
-    # 05:00 UTC, every day except Monday, when schedule-weekly rebuilds at 06:00
-    # anyway.
+    # Every day except Monday, when schedule-weekly rebuilds anyway.
     - cron: "0 5 * * 0,2-6"
   workflow_dispatch:
 
@@ -39,8 +22,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      # Unpinned for the same reason as in cd-scan: a scanner is only as good
-      # as its newest detection logic.
+      # Unpinned, as in cd-scan.
       - name: Install Trivy
         uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
         with:
@@ -53,14 +35,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Both platforms: the fix can land for one architecture's archive before
-      # the other's, and either one failing is enough to block an app.
-      # One rebuild publishes every image, so the findings are summed across
-      # them: any one is enough to dispatch. An image with no `latest` yet (one
-      # added since the last publish) is skipped with a warning rather than
-      # failing the check for the images that do exist. Only a registry
-      # not-found counts as that: any other lookup error (auth, a 5xx, the
-      # network) fails the step, so a broken check never reads as clean.
+      # Both platforms: a fix can land in one architecture's archive first. Only a registry not-found
+      # skips an image; any other lookup error fails, so a broken check never reads as clean.
       - name: Scan the runtime images for fixable OS findings
         id: scan
         env:
@@ -94,12 +70,7 @@ jobs:
             echo "Nothing to patch: the runtime images are clean." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      # Guards against rebuilding in a loop. If the last release is under a
-      # day old, the rebuild has already happened and did not clear the
-      # finding (the fix is not in the distribution's archive yet, or
-      # Trivy has it wrong). Rebuilding again tomorrow would not help either,
-      # and every release opens a Renovate PR in five apps. A schedule-weekly
-      # already queued or running is left to finish.
+      # No rebuild loop: a release under a day old already tried and didn't clear the finding.
       - name: Dispatch schedule-weekly
         if: steps.scan.outputs.found != '0'
         env:
