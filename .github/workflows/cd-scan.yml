@@ -1,33 +1,7 @@
 name: cd-scan
 
-# Scans published images for known vulnerabilities and reports what it finds —
-# it never fails on a finding. A CVE disclosure is not something this repo can
-# fix by failing a build: the fix is a package upgrade or a base refresh, which
-# is what schedule-weekly already does. So this reports, and leaves the decision to a
-# human.
-#
-# Runs as the last stage of cd-publish, against the version that was just
-# published, so every report describes an exact, immutable tag rather than
-# whatever `latest` happened to point at when a timer fired. Because schedule-weekly
-# publishes a rebuild every Monday, that also guarantees a report at least
-# weekly even in a week with no merges.
-#
-# Also callable on its own (workflow_dispatch) to scan any published tag without
-# republishing anything.
-#
-# Each report records what it found in a hidden marker in the issue body, and
-# the next run diffs against it. That drives what gets sent: the comment (which
-# is the email) carries a short digest headed by what changed, the body carries
-# the full report, the title carries the numbers so the subject line is worth
-# reading, and a run that changed nothing updates the issue without commenting
-# at all - so an email means something actually moved.
-#
-# The report goes to the run summary and to a tracked GitHub issue. The issue is
-# what generates the email: GitHub notifies subscribers when an issue is opened
-# or commented on, so each run posts a comment (and refreshes the body so the
-# issue itself always shows the current state). Editing a body alone sends no
-# notification, which is why both happen. Close the issue and the next run opens
-# a fresh one.
+# Reports vulnerabilities and never fails on a finding: the fix is a rebuild, not a red build.
+# The issue comment is the email, so it is posted only when an apt finding moved.
 on:
   workflow_call:
     inputs:
@@ -57,17 +31,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      # Deliberately unpinned: a scanner is only as good as its newest
-      # detection logic, and no Renovate manager here bumps a version input, so
-      # a pin would silently go stale and quietly stop finding things. The
-      # report records the exact version it ran with.
+      # Unpinned on purpose: a scanner is only as good as its newest detection logic.
       - name: Install Trivy
         uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
         with:
           version: latest
 
-      # The packages are public, so this is not strictly required — it just
-      # keeps the pulls authenticated and clear of anonymous rate limits.
+      # Public packages, but authenticated pulls avoid anonymous rate limits.
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
@@ -75,10 +45,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Fetched before the scan so the report can say what changed rather than
-      # restating the same totals: the previous body carries a machine-readable
-      # scan-state marker the script diffs against. No open issue yet just means
-      # no comparison - the report says so and carries on.
+      # No open issue yet just means no comparison.
       - name: Fetch the previous report
         env:
           GH_TOKEN: ${{ github.token }}
@@ -93,12 +60,7 @@ jobs:
             echo "No previous report available - this run is the baseline."
           fi
 
-      # A finding never fails this step. A scan that could not run does, which
-      # is why the steps below are always() — a partial report is still worth
-      # sending, and the failed step is what marks the job (and emails you).
-      # When this runs from cd-publish the images are already published by the
-      # time it starts, so a red job here means the report failed, never that
-      # the release did.
+      # A scan that could not run fails here; the steps below are always() so a partial report still goes.
       - name: Scan the published images
         env:
           REPO: ${{ github.repository }}
@@ -131,11 +93,7 @@ jobs:
             exit 0
           fi
 
-          # An issue body caps at 65,536 characters. The full report is in the
-          # run summary either way, so trim rather than fail the publish. The
-          # scan-state marker is carried over the trim rather than cut off the
-          # end with everything else - it is what the next run diffs against,
-          # and losing it costs that run its comparison.
+          # An issue body caps at 65,536 characters; the scan-state marker is carried over the trim.
           state="$(grep -o '^<!-- scan-state:.*-->$' report.md | tail -1 || true)"
           if (( $(wc -c < report.md) + ${#state} > 60000 )); then
             head -c 55000 report.md > report.trimmed.md
@@ -147,28 +105,20 @@ jobs:
             mv report.trimmed.md report.md
           fi
 
-          # Defaults cover a scan that died before writing its results: with
-          # nothing to compare, the run still notifies rather than going quiet.
+          # A scan that died before writing results still notifies rather than going quiet.
           OS_TOTAL="?" NEW_COUNT=0 CHANGED=unknown NOTIFY=unknown SCAN_FAILED=true
           if [[ -s scan.env ]]; then
             # shellcheck disable=SC1091  # written by the scan step
             source scan.env
           fi
 
-          # The title is the subject line of every notification this issue
-          # sends, so it carries the numbers - otherwise every week's email is
-          # indistinguishable from the last and none of them is worth opening.
-          # The issue is always looked up by label, never by title, so this is
-          # free to change.
+          # The title is every notification's subject line. The issue is found by label, so it can change.
           title="${TITLE} — ${OS_TOTAL} to fix"
           if [[ "${CHANGED}" == "true" ]]; then
             title="${title}, ${NEW_COUNT} new"
           fi
 
-          # The comment is the notification, so it carries the digest, not the
-          # full report: a mail client will not collapse the report's <details>
-          # blocks, and mailing every CVE table once a week is how a report
-          # stops being read. The body keeps the full version, one click away.
+          # A mail client won't collapse <details>, so the comment carries only the digest.
           if [[ -s digest.md ]]; then
             cp digest.md comment.md
           else
@@ -187,23 +137,15 @@ jobs:
           number="$(gh issue list --label "${LABEL}" --state open --limit 1 --json number --jq '.[0].number // empty')"
 
           if [[ -z "${number}" ]]; then
-            # Assigning is what puts it in the owner's inbox. On an org-owned
-            # repo the owner is not an assignable user, so fall back to an
-            # unassigned issue rather than losing the report entirely.
+            # An org owner isn't assignable, so fall back to an unassigned issue.
             gh issue create --title "${title}" --body-file report.md --label "${LABEL}" --assignee "${ASSIGNEE}" \
               || gh issue create --title "${title}" --body-file report.md --label "${LABEL}"
             exit 0
           fi
 
-          # The body always gets the current report; editing it sends no
-          # notification, which is exactly what a quiet week wants.
+          # Editing the body sends no notification.
           gh issue edit "${number}" --title "${title}" --body-file report.md
 
-          # Commenting is what sends the email, so it happens only when there
-          # is something to act on: apt findings appeared or cleared, no
-          # baseline to compare against, or a scan that did not run and left
-          # the numbers incomplete. A week where only vendored findings moved
-          # updates the issue silently - those clear upstream, not here.
           if [[ "${NOTIFY}" == "false" && "${SCAN_FAILED}" != "true" ]]; then
             echo "No rebuild-fixable change (${NEW_COUNT} new, vendored or unchanged) — issue #${number} updated without a comment."
             exit 0

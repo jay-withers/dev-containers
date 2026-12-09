@@ -1,13 +1,5 @@
 #!/usr/bin/env bash
-# Tests scripts/prune-packages.sh end to end against stub `gh` and `curl`, so
-# no network or credentials are needed. Covers how deletes are retried
-# (schedule-prune failed on 2026-11-16 with two versions left behind and no reason
-# given):
-#   - a delete that fails once (HTTP 502) is retried and succeeds
-#   - a delete that answers HTTP 404 is already gone, not a failure
-#   - a delete that keeps failing (HTTP 403) is reported with GitHub's error,
-#     and the run exits non-zero
-# and that a clean run exits zero.
+# Tests prune-packages.sh's delete retries against stub `gh` and `curl`.
 
 set -euo pipefail
 
@@ -63,10 +55,8 @@ chmod +x "${WORK}/bin/gh" "${WORK}/bin/curl"
 
 FAILED=0
 
-# run_case <name> <expected exit> <behaviours: id=behaviour ...> -- <expected output lines...>
-#
-# Four releases v1.0.0..v1.0.3 with ids 1..4 and KEEP=1, so ids 1-3 are deleted
-# and id 4 is kept.
+# run_case <name> <expected exit> <id=behaviour ...> -- <expected output lines...>
+# Releases v1.0.0..v1.0.3 (ids 1..4) with KEEP=1, so ids 1-3 are deleted.
 run_case() {
   local name="$1" want_rc="$2" rc=0 out pair line
   shift 2

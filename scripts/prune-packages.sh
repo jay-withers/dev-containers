@@ -1,60 +1,9 @@
 #!/usr/bin/env bash
-# Prunes old image versions from the GitHub Container Registry, so the packages
-# this repo publishes don't grow without bound: schedule-weekly mints a new patch
-# version every Monday, so each package would otherwise gain a version a week
-# forever.
+# Prunes old image versions from GHCR, keeping the KEEP newest releases, fresh pr-* tags,
+# any other tag, and the untagged per-architecture children of every kept version.
+# Untagged versions can't be deleted blindly: each multi-arch release points at two of them.
 #
-# What it keeps:
-#   - the KEEP most recent release versions of each image (tags matching
-#     vMAJOR.MINOR.PATCH), newest first by semver
-#   - the throwaway `pr-<run_id>-<arch>` tags that ci-container-build pushes,
-#     until they are PR_MAX_AGE_DAYS old. They are only needed for the minutes
-#     between the root and leaf jobs of one CI run, but the age floor means a
-#     prune that happens to land mid-run can't pull the root image out from
-#     under a leaf job that is still building FROM it.
-#   - every version carrying any other tag - `latest`, anything applied by
-#     hand. Unrecognised tags are never touched.
-#   - the untagged per-architecture child manifests of every kept version
-#
-# Everything else is deleted: release versions older than the KEEP most recent,
-# expired PR tags, and untagged manifests that no kept version references (the
-# per-architecture children of the versions being deleted, plus leftovers from
-# publish runs that pushed by digest and then failed before merging a manifest).
-#
-# The untagged-children step is the part that matters. cd-publish pushes each
-# architecture by digest with no tag and then merges those digests into one
-# multi-arch manifest list, so every published version has two untagged
-# children in GHCR that its tagged manifest points at. Deleting untagged
-# versions indiscriminately - what most "clean up untagged images" recipes do -
-# therefore breaks multi-arch manifests that are still tagged and in use. So
-# the children of the kept versions are read back out of the registry and
-# excluded, and if any of those manifests can't be read, untagged pruning is
-# skipped for that image rather than guessed at.
-#
-# Deletion order is tagged versions first, then untagged, so a child is only
-# removed after the index that referenced it is gone.
-#
-# Requires: gh (authenticated, with permission to delete the packages), jq,
-# curl. In Actions, the repo's GITHUB_TOKEN with `packages: write` is enough
-# for packages scoped to this repo. Note that GitHub refuses to delete any
-# version of a public package once it has more than 5,000 downloads - that
-# surfaces here as a delete failure, and can only be resolved via GitHub
-# support.
-#
-# Usage:
-#   ./scripts/prune-packages.sh
-#
-# Env overrides:
-#   REPO             owner/name (default: current repo via gh)
-#   KEEP             release versions to keep per image (default: 10)
-#   PR_MAX_AGE_DAYS  age at which a CI pr-<run_id>-<arch> tag becomes prunable
-#                    (default: 7)
-#   IMAGES           space-separated image names (default: every directory in
-#                    images/)
-#   DRY_RUN          true to report what would be deleted without deleting it
-#                    (default: false)
-#   DELETE_RETRY_DELAYS  space-separated seconds to wait before each retry of a
-#                    failed delete (default: "10 30", so three attempts)
+# Env: REPO, KEEP (10), PR_MAX_AGE_DAYS (7), IMAGES, DRY_RUN, DELETE_RETRY_DELAYS ("10 30").
 
 set -euo pipefail
 
@@ -63,8 +12,7 @@ PR_MAX_AGE_DAYS="${PR_MAX_AGE_DAYS:-7}"
 DRY_RUN="${DRY_RUN:-false}"
 REGISTRY_HOST="ghcr.io"
 RELEASE_RE='^v[0-9]+\.[0-9]+\.[0-9]+$'
-# ci-container-build tags the base image it pushes for the leaf jobs to build
-# FROM as pr-<run_id>-<arch>.
+# ci-container-build tags the base image the leaf jobs build FROM as pr-<run_id>-<arch>.
 PR_TAG_RE='^pr-[0-9]+-(amd64|arm64)$'
 
 # Every manifest media type GHCR might answer with, so a single request handles
@@ -91,8 +39,7 @@ REPO="${REPO:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
 OWNER="${REPO%%/*}"
 REPO_NAME="${REPO##*/}"
 
-# The packages REST API is namespaced by owner type, and a personal account and
-# an organisation use different paths for the same operation.
+# Personal accounts and organisations use different API paths.
 OWNER_TYPE="$(gh api "users/${OWNER}" --jq .type)"
 if [[ "${OWNER_TYPE}" == "Organization" ]]; then
   OWNER_PATH="orgs/${OWNER}"
@@ -100,8 +47,6 @@ else
   OWNER_PATH="users/${OWNER}"
 fi
 
-# Default to every image in the repo, so adding images/<name>/Dockerfile needs
-# no change here.
 if [[ -z "${IMAGES:-}" ]]; then
   IMAGES=""
   for dir in images/*/; do
@@ -116,10 +61,7 @@ if [[ -z "${IMAGES}" ]]; then
   exit 1
 fi
 
-# Pull tokens for the registry are separate from the API token: GHCR issues a
-# short-lived bearer token per repository scope, authenticated with the same
-# credential (any username, token as the password). Public packages would work
-# anonymously, but pass the credential so private ones work too.
+# GHCR issues a pull token per repository scope; pass the credential so private packages work.
 API_TOKEN="$(gh auth token 2>/dev/null || true)"
 
 echo "Repo:    ${REPO} (${OWNER_TYPE})"
@@ -128,18 +70,11 @@ echo "Keep:    ${KEEP} most recent release versions per image"
 echo "PR tags: pruned once ${PR_MAX_AGE_DAYS} day(s) old"
 [[ "${DRY_RUN}" == "true" ]] && echo "Mode:    dry run - nothing will be deleted"
 
-# Accumulated across all images, reported at the end.
 DELETED=0
 FAILURES=""
 
-# collect_children <image_path> <digest> <token>
-#
-# Appends every manifest digest reachable from <digest> to CHILD_DIGESTS.
-# Recursive because a per-architecture push can itself be an index (buildx
-# attaches provenance/SBOM attestations as extra manifests), so children are
-# not always one level down. SEEN_DIGESTS stops it revisiting shared layers of
-# identical manifests. Plain newline-delimited strings rather than associative
-# arrays, to stay compatible with the bash 3.2 that ships on macOS.
+# Recursive: buildx attaches attestations as extra manifests, so children aren't always one level
+# down. Newline-delimited strings, not associative arrays, for macOS's bash 3.2.
 CHILD_DIGESTS=""
 SEEN_DIGESTS=""
 MANIFEST_ERRORS=0
@@ -169,15 +104,7 @@ collect_children() {
   done < <(jq -r '.manifests[]?.digest // empty' <<<"${body}")
 }
 
-# delete_version <versions_api_path> <id> <label>
-#
-# A failed delete is retried with a backoff before it counts as a failure: a
-# large backlog means a long run of DELETEs, and GitHub throttles some of them
-# part-way through, which then succeed on a later attempt. A 404 means the
-# version is already gone (deleted by hand, or by an overlapping run), which is
-# the outcome wanted, so it isn't a failure. Whatever GitHub said is printed, so
-# a real refusal (such as the 5,000-download limit on public packages) can be
-# told apart from a transient one in the job log.
+# Retried with backoff: GitHub throttles long runs of DELETEs. A 404 is already gone, so a success.
 DELETE_RETRY_DELAYS="${DELETE_RETRY_DELAYS:-10 30}"
 
 delete_version() {
@@ -211,7 +138,6 @@ delete_version() {
 for image in ${IMAGES}; do
   echo "==> ${REPO_NAME}/${image}"
 
-  # The package name is "<repo>/<image>" and has to be path-encoded for the API.
   package_encoded="${REPO_NAME}%2F${image}"
   versions_path="${OWNER_PATH}/packages/container/${package_encoded}/versions"
   image_path="$(echo "${OWNER}/${REPO_NAME}/${image}" | tr '[:upper:]' '[:lower:]')"
@@ -226,9 +152,7 @@ for image in ${IMAGES}; do
     continue
   fi
 
-  # The release tags to keep: newest KEEP by numeric semver order. Sorted in jq
-  # rather than with sort -V so the ordering doesn't depend on which sort(1)
-  # implementation is installed.
+  # Sorted in jq rather than sort -V, so the order doesn't depend on the installed sort(1).
   keep_tags="$(jq -c --arg re "${RELEASE_RE}" --argjson keep "${KEEP}" '
     [.[] | .metadata.container.tags[]? | select(test($re))]
     | unique
@@ -239,14 +163,7 @@ for image in ${IMAGES}; do
     | map("v" + (map(tostring) | join(".")))
   ' <<<"${versions_json}")"
 
-  # Split every version into keep / delete / untagged. A tag is expendable if it
-  # is a release tag outside the keep set, or a CI PR tag past PR_MAX_AGE_DAYS;
-  # a version goes only when *every* tag it carries is expendable, since deleting
-  # a version drops all of its tags at once (GHCR has no delete-a-single-tag
-  # operation, and a PR build that happens to reproduce a release digest lands
-  # both tags on one version). Anything else - `latest`, a fresh PR tag, a tag
-  # applied by hand - keeps its version. Untagged versions are decided later,
-  # once the kept versions' children are known.
+  # A version goes only when every tag it carries is expendable: GHCR can't delete a single tag.
   classified="$(jq -r \
     --arg re "${RELEASE_RE}" \
     --arg prre "${PR_TAG_RE}" \
@@ -272,8 +189,6 @@ for image in ${IMAGES}; do
 
   echo "    keeping releases: $(jq -r 'join(", ") | if . == "" then "(none)" else . end' <<<"${keep_tags}")"
 
-  # Map the kept versions to the child manifests they reference, so those
-  # children survive the untagged sweep.
   CHILD_DIGESTS=""
   SEEN_DIGESTS=""
   MANIFEST_ERRORS=0
@@ -292,7 +207,6 @@ for image in ${IMAGES}; do
     done <<<"${classified}"
   fi
 
-  # Tagged versions first: remove the index before the manifests it points at.
   while IFS=$'\t' read -r kind id digest tags; do
     [[ "${kind}" == "delete" ]] || continue
     delete_version "${versions_path}" "${id}" "${tags} (${digest})"
