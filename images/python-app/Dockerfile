@@ -1,6 +1,6 @@
 # Python app runtime, not a dev container. python-app-builder is built FROM it in the same
 # publish, because a venv is bound to the exact interpreter that created it.
-FROM python:3.15-slim-bookworm@sha256:96599df822d0e1c6bb700014a05c7f3c8cabc6e0f7ff3c4f9f69cee033b4b5d9
+FROM python:3.15-slim-bookworm@sha256:703fe652e2a2e47adbeaad9e7513221004a80f013c7c2e01a5ddccf2854c43cc
 
 # Inherited by every app image built FROM this one, so each app must set its own.
 LABEL org.opencontainers.image.source="https://github.com/jay-withers/dev-containers"
