@@ -12,8 +12,8 @@ Three pairs are the bases the apps on the shared Container Apps environment buil
 | -------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `python-app`         | `ghcr.io/jay-withers/dev-containers/python-app`         | `python:3.15-slim-bookworm`, Debian security updates applied, pip removed, non-root uid 10001, `/app/.venv/bin` on `PATH` |
 | `python-app-builder` | `ghcr.io/jay-withers/dev-containers/python-app-builder` | + uv and git, running as root, with uv set never to download its own Python                  |
-| `dotnet-app`         | `ghcr.io/jay-withers/dev-containers/dotnet-app`         | `mcr.microsoft.com/dotnet/aspnet:11.0.0-resolute` (the ASP.NET Core and .NET runtimes, no SDK), Ubuntu security updates applied, non-root uid 10001 |
-| `dotnet-app-builder` | `ghcr.io/jay-withers/dev-containers/dotnet-app-builder` | + the .NET SDK, copied from `mcr.microsoft.com/dotnet/sdk:11.0.100-resolute`, running as root |
+| `dotnet-app`         | `ghcr.io/jay-withers/dev-containers/dotnet-app`         | `mcr.microsoft.com/dotnet/aspnet:11.0.1-resolute` (the ASP.NET Core and .NET runtimes, no SDK), Ubuntu security updates applied, non-root uid 10001 |
+| `dotnet-app-builder` | `ghcr.io/jay-withers/dev-containers/dotnet-app-builder` | + the .NET SDK, copied from `mcr.microsoft.com/dotnet/sdk:11.0.101-resolute`, running as root |
 | `node-app`           | `ghcr.io/jay-withers/dev-containers/node-app`           | `node:26.13.1-bookworm-slim` with npm, npx, corepack and yarn removed, Debian security updates applied, `NODE_ENV=production`, non-root uid 10001 |
 | `node-app-builder`   | `ghcr.io/jay-withers/dev-containers/node-app-builder`   | + npm (that Node release's own, copied from the same official image), running as root, `NODE_ENV=development` |
 | `placeholder`        | `ghcr.io/jay-withers/dev-containers/placeholder`        | A static Go server on `alpine` answering 200 on every path on `$PORT` (default 8080), non-root uid 10001 |
