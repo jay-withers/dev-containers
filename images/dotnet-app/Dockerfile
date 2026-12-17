@@ -13,10 +13,12 @@ ENV APP_UID=10001 \
 ARG REBUILD=""
 
 # uid 10001, numeric, as in python-app; its group matches python-app's.
+# pebble is Ubuntu's service manager: unused here, and its Go build fails Trivy's gate.
 # hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
+    && rm -f /usr/bin/pebble \
     && userdel --remove app \
     && useradd --system --uid 10001 --create-home --shell /usr/sbin/nologin app
 
