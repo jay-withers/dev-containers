@@ -1,5 +1,5 @@
 # Built FROM python-app at the same version, so a venv built here runs on the same interpreter.
-ARG BASE_IMAGE="ghcr.io/jay-withers/dev-containers/python-app:latest@sha256:091cc2ee3f61f112e0e5a7535d94b192e8048703cccd859c6ee4a51de7b05149"
+ARG BASE_IMAGE="ghcr.io/jay-withers/dev-containers/python-app:latest@sha256:32190da6e303d9b7c5ae50f0a5e778d9809e7f256f78ee8ddab4566fbe63cf3b"
 FROM ${BASE_IMAGE}
 
 # Only this stage runs as root, and nothing from it ships but the venv.
