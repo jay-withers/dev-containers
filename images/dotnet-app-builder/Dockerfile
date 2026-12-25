@@ -1,5 +1,5 @@
 # Built FROM dotnet-app at the same version. CI and cd-publish always pass BASE_IMAGE explicitly.
-ARG BASE_IMAGE="ghcr.io/jay-withers/dev-containers/dotnet-app:latest@sha256:e639e5d6cdac96409c18b46eed15fd34769cd22557c166f24f72255930a212ba"
+ARG BASE_IMAGE="ghcr.io/jay-withers/dev-containers/dotnet-app:latest@sha256:277b5e2c7e55ad32e70d7a4ee3fb0fc9df61798180400ae392a99e6d7773d3fd"
 
 # Copied in rather than FROM, so this stays dotnet-app underneath; smoke-tests fails on a second runtime.
 FROM mcr.microsoft.com/dotnet/sdk:11.0.101-resolute@sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d AS sdk
