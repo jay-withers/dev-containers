@@ -1,6 +1,6 @@
 # Node app runtime, not a dev container. Bookworm for apt and the same glibc as the ZAP
 # image, so the node binary copies across as it is.
-FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214
 
 # Inherited by every app image built FROM this one, so each app must set its own.
 LABEL org.opencontainers.image.source="https://github.com/jay-withers/dev-containers"
