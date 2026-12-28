@@ -19,13 +19,15 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 env:
   REGISTRY: ghcr.io
 
 jobs:
   roots:
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
       matrix:
@@ -72,10 +74,11 @@ jobs:
       # Artifacts are the only way out of a matrix leg. The `--` stops `digests-python-app--*`
       # matching python-app-builder's artifacts.
       - name: Record digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           mkdir -p /tmp/digests
-          digest="${{ steps.build.outputs.digest }}"
-          touch "/tmp/digests/${digest#sha256:}"
+          touch "/tmp/digests/${DIGEST#sha256:}"
 
       - name: Upload digest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -87,6 +90,9 @@ jobs:
 
   roots-merge:
     needs: roots
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -113,22 +119,27 @@ jobs:
       # latest only moves once the version lists both architectures; attestations show as unknown/unknown.
       - name: Create multi-arch manifest for ${{ matrix.image }}
         working-directory: /tmp/digests
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
           image="${{ env.REGISTRY }}/${{ github.repository }}/${{ matrix.image }}"
           refs=()
           for digest in *; do refs+=("${image}@sha256:${digest}"); done
-          docker buildx imagetools create --tag "${image}:${{ inputs.version }}" "${refs[@]}"
-          manifest=$(docker buildx imagetools inspect "${image}:${{ inputs.version }}" --format '{{json .Manifest}}')
+          docker buildx imagetools create --tag "${image}:${VERSION}" "${refs[@]}"
+          manifest=$(docker buildx imagetools inspect "${image}:${VERSION}" --format '{{json .Manifest}}')
           platforms=$(jq -r '.manifests[].platform | select(.os != "unknown") | "\(.os)/\(.architecture)"' <<<"$manifest" | sort -u)
           for want in linux/amd64 linux/arm64; do
             grep -qx "$want" <<<"$platforms" ||
-              { echo "::error::${image}:${{ inputs.version }} is missing ${want} (published: $(paste -sd, - <<<"$platforms"))"; exit 1; }
+              { echo "::error::${image}:${VERSION} is missing ${want} (published: $(paste -sd, - <<<"$platforms"))"; exit 1; }
           done
           docker buildx imagetools create --tag "${image}:latest" "${image}@$(jq -r .digest <<<"$manifest")"
           docker buildx imagetools inspect "${image}:latest"
 
   leaves:
     needs: roots-merge
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
       matrix:
@@ -178,10 +189,11 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}-${{ matrix.arch }}
 
       - name: Record digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           mkdir -p /tmp/digests
-          digest="${{ steps.build.outputs.digest }}"
-          touch "/tmp/digests/${digest#sha256:}"
+          touch "/tmp/digests/${DIGEST#sha256:}"
 
       - name: Upload digest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -193,6 +205,9 @@ jobs:
 
   leaves-merge:
     needs: leaves
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -219,16 +234,18 @@ jobs:
       # Same version-first check as roots-merge.
       - name: Create multi-arch manifest for ${{ matrix.image }}
         working-directory: /tmp/digests
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
           image="${{ env.REGISTRY }}/${{ github.repository }}/${{ matrix.image }}"
           refs=()
           for digest in *; do refs+=("${image}@sha256:${digest}"); done
-          docker buildx imagetools create --tag "${image}:${{ inputs.version }}" "${refs[@]}"
-          manifest=$(docker buildx imagetools inspect "${image}:${{ inputs.version }}" --format '{{json .Manifest}}')
+          docker buildx imagetools create --tag "${image}:${VERSION}" "${refs[@]}"
+          manifest=$(docker buildx imagetools inspect "${image}:${VERSION}" --format '{{json .Manifest}}')
           platforms=$(jq -r '.manifests[].platform | select(.os != "unknown") | "\(.os)/\(.architecture)"' <<<"$manifest" | sort -u)
           for want in linux/amd64 linux/arm64; do
             grep -qx "$want" <<<"$platforms" ||
-              { echo "::error::${image}:${{ inputs.version }} is missing ${want} (published: $(paste -sd, - <<<"$platforms"))"; exit 1; }
+              { echo "::error::${image}:${VERSION} is missing ${want} (published: $(paste -sd, - <<<"$platforms"))"; exit 1; }
           done
           docker buildx imagetools create --tag "${image}:latest" "${image}@$(jq -r .digest <<<"$manifest")"
           docker buildx imagetools inspect "${image}:latest"

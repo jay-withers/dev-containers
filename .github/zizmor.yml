@@ -1,0 +1,7 @@
+rules:
+  # Low confidence, and it flags every checkout.
+  artipacked:
+    disable: true
+  # Wants `$/` for local calls, which actionlint rejects (rhysd/actionlint#780).
+  self-repository:
+    disable: true

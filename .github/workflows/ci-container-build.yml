@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 env:
   REGISTRY: ghcr.io
@@ -33,6 +32,9 @@ jobs:
   roots:
     needs: changes
     if: needs.changes.outputs.images == 'true'
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
       matrix:
@@ -79,11 +81,14 @@ jobs:
       - name: Smoke test ${{ matrix.image }} image on linux/${{ matrix.arch }}
         env:
           ARCH: ${{ matrix.arch }}
-        run: ./scripts/smoke-test.sh "${{ matrix.image }}" "${{ env.IMAGE_REPO }}/${{ matrix.image }}:pr-${{ github.run_id }}-${{ matrix.arch }}"
+        run: ./scripts/smoke-test.sh "${{ matrix.image }}" "${IMAGE_REPO}/${{ matrix.image }}:pr-${{ github.run_id }}-${{ matrix.arch }}"
 
   leaves:
     needs: roots
     if: needs.roots.result == 'success'
+    permissions:
+      contents: read
+      packages: read
     strategy:
       fail-fast: false
       matrix:
@@ -136,7 +141,7 @@ jobs:
       - name: Smoke test ${{ matrix.image }} image on linux/${{ matrix.arch }}
         env:
           ARCH: ${{ matrix.arch }}
-        run: ./scripts/smoke-test.sh "${{ matrix.image }}" "${{ env.IMAGE_REPO }}/${{ matrix.image }}:pr-${{ github.run_id }}-${{ matrix.arch }}"
+        run: ./scripts/smoke-test.sh "${{ matrix.image }}" "${IMAGE_REPO}/${{ matrix.image }}:pr-${{ github.run_id }}-${{ matrix.arch }}"
 
   # The required check. `changes` is included so a broken path filter isn't masked as a skip.
   ci-container-build:
