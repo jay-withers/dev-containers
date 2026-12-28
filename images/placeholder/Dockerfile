@@ -22,4 +22,3 @@ USER 10001
 EXPOSE 8080
 # ENTRYPOINT, not CMD: an app's `args` replace CMD but are passed to an ENTRYPOINT, which ignores them.
 ENTRYPOINT ["/usr/local/bin/placeholder"]
-# temporary: exercises ci-container-build
