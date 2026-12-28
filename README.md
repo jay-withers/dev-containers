@@ -124,6 +124,7 @@ This repo's own hooks (defined in [.pre-commit-config.yaml](.pre-commit-config.y
 | ---------------------- | --------------------------------------------------------------------------------------------- |
 | `gitleaks`             | Secret scanning                                                                               |
 | `actionlint`           | GitHub Actions workflow linting                                                               |
+| `zizmor`               | GitHub Actions security checks (rules turned off in `.github/zizmor.yml`)                     |
 | `check-renovate`       | Renovate config validity                                                                      |
 | `hadolint`             | Dockerfile linting (the binary pinned in `mise.toml`, so no Docker daemon needed)             |
 | `commitlint`           | Conventional commit message format (commit-msg stage)                                         |

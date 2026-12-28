@@ -57,6 +57,13 @@ repos:
     hooks:
       - id: actionlint
 
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8 # frozen: v1.33.1
+    hooks:
+      - id: zizmor
+        # Offline, so a GH_TOKEN in the shell doesn't change the result.
+        args: [--no-progress, --offline]
+
   - repo: https://github.com/python-jsonschema/check-jsonschema
     rev: 5cd68003238a7d47422b94d96a5fa492667cc92c # frozen: 0.40.0
     hooks:
