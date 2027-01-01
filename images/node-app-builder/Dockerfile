@@ -1,5 +1,5 @@
 # Built FROM node-app at the same version. CI and cd-publish always pass BASE_IMAGE explicitly.
-ARG BASE_IMAGE="ghcr.io/jay-withers/dev-containers/node-app:latest@sha256:b954e4ed442fb86960a487ef21c449ff83c123bb5ffe8b613c9e5a13b53850df"
+ARG BASE_IMAGE="ghcr.io/jay-withers/dev-containers/node-app:latest@sha256:52f3d6bd2310cc9a20008b6623c52b8a0d4319a055ce288f568d5398549d4a99"
 
 # npm is copied from the official image at node-app's tag: keep the two tags equal.
 FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS node
