@@ -2,7 +2,7 @@
 ARG BASE_IMAGE="ghcr.io/jay-withers/dev-containers/node-app:latest@sha256:8981c313e721417eaa4dfed1bbbdc9ac5d9dd065f4c955b141a45be886a0392b"
 
 # npm is copied from the official image at node-app's tag: keep the two tags equal.
-FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS node
+FROM node:26.15.1-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS node
 
 FROM ${BASE_IMAGE}
 
